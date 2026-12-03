@@ -6,6 +6,7 @@ import {
   mobileUsageDetails,
   mobileBillingItems,
   mobileImportUnmatched,
+  mobileLines,
 } from "@/lib/db/schema";
 import { eq, sql, and, or, inArray } from "drizzle-orm";
 import { randomUUID } from "crypto";
@@ -19,6 +20,7 @@ import { createRun, finishRun, markRunning } from "@/lib/concierge/runs";
 import { notify } from "@/lib/notify";
 import { DIFF_TYPE_LABELS } from "@/lib/concierge/labels";
 import { requireRole } from "@/lib/api-auth";
+import { phoneMatchKey } from "@/lib/phone";
 
 interface ImportResult {
   success: number;
@@ -86,6 +88,17 @@ async function importSoftBank(
     .from(tenants);
   const nameToTenant = new Map<string, string>(
     allTenants.map((t) => [t.companyName.trim(), t.id])
+  );
+
+  // 電話番号 → 取引先（回線マスタの契約中の回線）。氏名より優先する。
+  // 番号変更で氏名が空になった回線や、別の会社から回した端末で氏名が前の会社のまま
+  // の回線を、コンシェルを直さなくても正しい取引先に入れるため。
+  const masterLines = await db
+    .select({ phoneNumber: mobileLines.phoneNumber, tenantId: mobileLines.tenantId })
+    .from(mobileLines)
+    .where(eq(mobileLines.status, "契約中"));
+  const phoneToTenant = new Map<string, string>(
+    masterLines.map((l) => [phoneMatchKey(l.phoneNumber), l.tenantId])
   );
 
   // ヘッダ行・データ行をバッファ
@@ -285,7 +298,7 @@ async function importSoftBank(
   const unmatchedMap = new Map<string, UnmatchedEntry>();
   const unmatchedKey = (rawName: string, rawPhone: string) =>
     rawName ? `name:${rawName}` : `phone:${rawPhone}`;
-  /** 今回のファイルにある氏名なし回線の電話番号（金額0の回線も含む。再取込時の入れ替え判定用） */
+  /** 今回のファイルにある氏名なし回線の電話番号（金額0・回線マスタで決まった回線も含む。再取込時の入れ替え判定用） */
   const blankNamePhones = new Set<string>();
 
   for (const values of dataRows) {
@@ -293,10 +306,14 @@ async function importSoftBank(
     const rawPhone = String(values[phoneColIdx] ?? "").trim();
     if (!rawName && !rawPhone) continue;
 
-    const tenantId = nameToTenant.get(rawName);
+    // 回線マスタで取引先が決まった氏名なし回線も記録する。以前の取込で未照合に
+    // 残っている同じ番号の pending を消さないと、未照合と請求の両方に載ってしまう
+    if (!rawName) blankNamePhones.add(rawPhone);
+    const tenantId =
+      (rawPhone ? phoneToTenant.get(phoneMatchKey(rawPhone)) : undefined) ??
+      nameToTenant.get(rawName);
     if (!tenantId) {
       // 未照合行を集計
-      if (!rawName) blankNamePhones.add(rawPhone);
       const key = unmatchedKey(rawName, rawPhone);
       if (!unmatchedMap.has(key)) {
         unmatchedMap.set(key, { rawName, phoneNumber: rawPhone, overageTotal: 0, items: {} });
@@ -503,6 +520,21 @@ async function importSoftBank(
           .delete(mobileImportUnmatched)
           .where(inArray(mobileImportUnmatched.id, pendingIds.map((r) => r.id)));
       }
+    }
+    // 同じ月で既に割当済み・対象外にした未照合は作り直さない。
+    // 作り直すと「未処理」としてもう一度出てきて、再度割り当てると二重計上になる
+    const settled = await db
+      .select({ rawName: mobileImportUnmatched.rawName, phoneNumber: mobileImportUnmatched.phoneNumber })
+      .from(mobileImportUnmatched)
+      .where(
+        and(
+          eq(mobileImportUnmatched.yearMonth, yearMonth),
+          inArray(mobileImportUnmatched.status, ["resolved", "ignored"])
+        )
+      );
+    const settledKeys = new Set(settled.map((r) => unmatchedKey(r.rawName, r.phoneNumber ?? "")));
+    for (const key of [...unmatchedMap.keys()]) {
+      if (settledKeys.has(key)) unmatchedMap.delete(key);
     }
     if (unmatchedMap.size > 0) {
       const unmatchedInserts = Array.from(unmatchedMap.values()).map((entry) => ({

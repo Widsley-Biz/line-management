@@ -7,7 +7,7 @@ import {
   mobileBillingItems,
   mobileImportUnmatched,
 } from "@/lib/db/schema";
-import { eq, sql, and, inArray } from "drizzle-orm";
+import { eq, sql, and, or, inArray } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { logActivity } from "@/lib/audit";
 import { decodeCsvBuffer } from "@/lib/csv";
@@ -278,9 +278,15 @@ async function importSoftBank(
   const tenantLines = new Map<string, Set<string>>();
   const detailMap = new Map<string, Map<string, Array<{ itemName: string; amount: number }>>>();
 
-  // 未照合: rawName → { rawName, phoneNumber, overageTotal, items }
+  // 未照合: キー → { rawName, phoneNumber, overageTotal, items }
+  // 氏名がある行は氏名ごとに1件。氏名が空の行は電話番号ごとに1件にする
+  // （氏名で束ねると、氏名なしの回線が全部1件にまとまり取引先を回線ごとに割り当てられない）
   type UnmatchedEntry = { rawName: string; phoneNumber: string; overageTotal: number; items: Record<string, number> };
   const unmatchedMap = new Map<string, UnmatchedEntry>();
+  const unmatchedKey = (rawName: string, rawPhone: string) =>
+    rawName ? `name:${rawName}` : `phone:${rawPhone}`;
+  /** 今回のファイルにある氏名なし回線の電話番号（金額0の回線も含む。再取込時の入れ替え判定用） */
+  const blankNamePhones = new Set<string>();
 
   for (const values of dataRows) {
     const rawName = String(values[nameColIdx] ?? "").trim();
@@ -290,10 +296,12 @@ async function importSoftBank(
     const tenantId = nameToTenant.get(rawName);
     if (!tenantId) {
       // 未照合行を集計
-      if (!unmatchedMap.has(rawName)) {
-        unmatchedMap.set(rawName, { rawName, phoneNumber: rawPhone, overageTotal: 0, items: {} });
+      if (!rawName) blankNamePhones.add(rawPhone);
+      const key = unmatchedKey(rawName, rawPhone);
+      if (!unmatchedMap.has(key)) {
+        unmatchedMap.set(key, { rawName, phoneNumber: rawPhone, overageTotal: 0, items: {} });
       }
-      const entry = unmatchedMap.get(rawName)!;
+      const entry = unmatchedMap.get(key)!;
       for (const [colIdx, itemName] of colNameMap) {
         const raw = values[colIdx];
         const val = typeof raw === "number" ? raw : parseFloat(String(raw ?? "")) || 0;
@@ -460,9 +468,26 @@ async function importSoftBank(
       success++;
     }
 
-    // 未照合行を DB に保存（今回ファイルに現れた氏名の pending のみ入れ替え、
+    // 氏名なしで請求対象の金額もない回線は、割り当てても何も起きないので未照合に出さない
+    for (const [key, entry] of unmatchedMap) {
+      if (!entry.rawName && Object.keys(entry.items).length === 0) unmatchedMap.delete(key);
+    }
+
+    // 未照合行を DB に保存（今回ファイルに現れた氏名・氏名なし回線の pending のみ入れ替え、
     // 他の pending・resolved/ignored は保持する）
-    if (unmatchedMap.size > 0) {
+    const namedKeys = [...new Set([...unmatchedMap.values()].map((e) => e.rawName).filter(Boolean))];
+    const replaceConds = [
+      namedKeys.length > 0 ? inArray(mobileImportUnmatched.rawName, namedKeys) : undefined,
+      // 氏名なしは電話番号で入れ替える。以前の取込で氏名なしを1件にまとめていた行
+      // （電話番号は先頭の回線）もここで消える
+      blankNamePhones.size > 0
+        ? and(
+            eq(mobileImportUnmatched.rawName, ""),
+            inArray(mobileImportUnmatched.phoneNumber, [...blankNamePhones])
+          )
+        : undefined,
+    ].filter((c) => c !== undefined);
+    if (replaceConds.length > 0) {
       const pendingIds = await db
         .select({ id: mobileImportUnmatched.id })
         .from(mobileImportUnmatched)
@@ -470,7 +495,7 @@ async function importSoftBank(
           and(
             eq(mobileImportUnmatched.yearMonth, yearMonth),
             eq(mobileImportUnmatched.status, "pending"),
-            inArray(mobileImportUnmatched.rawName, Array.from(unmatchedMap.keys()))
+            or(...replaceConds)
           )
         );
       if (pendingIds.length > 0) {
@@ -478,6 +503,8 @@ async function importSoftBank(
           .delete(mobileImportUnmatched)
           .where(inArray(mobileImportUnmatched.id, pendingIds.map((r) => r.id)));
       }
+    }
+    if (unmatchedMap.size > 0) {
       const unmatchedInserts = Array.from(unmatchedMap.values()).map((entry) => ({
         id: randomUUID(),
         yearMonth,
@@ -576,7 +603,9 @@ async function importSoftBank(
     });
   }
 
-  const unmatchedNames = Array.from(unmatchedMap.keys());
+  const unmatchedNames = Array.from(unmatchedMap.values()).map(
+    (e) => e.rawName || `（氏名なし）${e.phoneNumber}`
+  );
 
   // 検出した列情報をログに記録（デバッグ用）
   const colInfo = {

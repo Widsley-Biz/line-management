@@ -56,7 +56,14 @@ export function UnmatchedClient({ rows: initial, tenants }: { rows: Row[]; tenan
 
   const filtered = rows.filter((r) => {
     if (yearMonthFilter && r.yearMonth !== yearMonthFilter) return false;
-    if (search && !r.rawName.toLowerCase().includes(search.toLowerCase())) return false;
+    if (search) {
+      // 氏名なしの回線は電話番号で探すので、ハイフンの有無を問わず番号でも一致させる
+      const q = search.toLowerCase();
+      const digits = q.replace(/[^0-9]/g, "");
+      const phone = (r.phoneNumber ?? "").replace(/[^0-9]/g, "");
+      const hit = r.rawName.toLowerCase().includes(q) || (digits.length >= 3 && phone.includes(digits));
+      if (!hit) return false;
+    }
     return true;
   });
 
@@ -307,7 +314,7 @@ export function UnmatchedClient({ rows: initial, tenants }: { rows: Row[]; tenan
       <div className="flex gap-3 flex-wrap">
         <input
           type="text"
-          placeholder="氏名で検索..."
+          placeholder="氏名・電話番号で検索..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="h-9 rounded-lg border border-input bg-background px-3 text-sm w-52 focus:outline-none focus:ring-2 focus:ring-primary/30"
@@ -395,7 +402,7 @@ export function UnmatchedClient({ rows: initial, tenants }: { rows: Row[]; tenan
                         )}
                       </td>
                       <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{y}年{mo}月</td>
-                      <td className="px-4 py-3 font-medium text-gray-800">{r.rawName}</td>
+                      <td className="px-4 py-3 font-medium text-gray-800">{r.rawName || <span className="text-gray-400">（氏名なし）</span>}</td>
                       <td className="px-4 py-3 font-mono text-xs text-gray-500">{r.phoneNumber ?? "—"}</td>
                       <td className="px-4 py-3">
                         {itemEntries.length === 0 ? (

@@ -31,11 +31,15 @@ export async function POST(req: NextRequest) {
   let userId: string | null = null;
 
   if (fromScheduler) {
-    // 毎朝の起動に相乗りして、貸出から2年を超えた端末をまとめて通知する。
+    // 毎朝の起動に相乗りして、貸出から2年を超えた端末をまとめて通知する（通知は週の最初の営業日だけ）。
     // 同期の成否とは独立させ、ここが失敗しても同期は続ける。
     try {
       const r = await runDeviceReplacementCheck();
-      console.log(`[device-replacement] 新規${r.newlyOver}台 / 入替対象${r.totalOver}台 / 判定不能${r.unknown}台`);
+      console.log(
+        "skipped" in r
+          ? "[device-replacement] 週の最初の営業日ではないため通知しません"
+          : `[device-replacement] 新規${r.newlyOver}台 / 入替対象${r.totalOver}台 / 判定不能${r.unknown}台`
+      );
     } catch (e) {
       console.error("[device-replacement] check failed:", e);
     }

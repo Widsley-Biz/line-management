@@ -92,7 +92,7 @@ SB法人コンシェル同期
 | `/mobile/master` | 携帯回線マスタ（CSV一括登録・端末回収管理・IMEI/ICCID表示） |
 | `/mobile/billing/[yearMonth]` | 携帯回線 月次請求管理 |
 | `/mobile/devices` | 契約端末一覧（契約期間・端末回収フィルター） |
-| `/mobile/device-replacement` | 端末入替対象（貸出から2年超。貸出日はコンシェルの部署名(1)。毎朝の同期起動時に新規分をお知らせへまとめて通知） |
+| `/mobile/device-replacement` | 端末入替対象（貸出から2年超。貸出日はコンシェルの部署名(1)。毎週月曜（祝日なら翌営業日）に新規分を#comdesk_lead_csとお知らせへまとめて通知） |
 | `/mobile/billing-items` | 課金項目マスタ（課金/非課金管理・CSVから一括取込） |
 | `/mobile/sf-pending` | SF未送信一覧（全月横断・キーワード絞込・一括「対応不要」） |
 | `/mobile/unmatched` | SoftBank取込 未照合一覧（取引先への紐付け・無視） |

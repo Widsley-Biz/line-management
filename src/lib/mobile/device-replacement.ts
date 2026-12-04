@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { conciergeLines, deviceReplacementAlerts, mobileLines } from "@/lib/db/schema";
 import { notify } from "@/lib/notify";
 import { runInTransaction } from "@/lib/db/tx";
+import { isFirstBusinessDayOfWeek } from "@/lib/jp-business-day";
 import { judgeDeviceAge, REPLACEMENT_YEARS, todayJst, type DeviceAge } from "./device-age";
 
 export type DeviceRow = DeviceAge & {
@@ -68,10 +69,14 @@ export async function loadDeviceRows(today: string = todayJst()): Promise<Device
 /**
  * 貸出から2年を超えた端末のうち、まだ通知していないものをまとめて1件通知する。
  * 1台ずつ通知すると初回だけで千件を超えるため、件数のまとめ＋一覧画面へのリンクにする。
- * 毎朝の Cloud Scheduler 起動（/api/concierge/sync）から呼ぶ。失敗しても同期は止めない。
+ * 毎朝の Cloud Scheduler 起動（/api/concierge/sync）から呼ぶが、通知するのは週の最初の営業日だけ
+ * （通常は月曜。祝日なら翌営業日）。1週間分の新規をまとめて1通にする。失敗しても同期は止めない。
  */
-export async function runDeviceReplacementCheck(): Promise<{ newlyOver: number; totalOver: number; unknown: number }> {
+export async function runDeviceReplacementCheck(): Promise<
+  { skipped: true } | { newlyOver: number; totalOver: number; unknown: number }
+> {
   const today = todayJst();
+  if (!isFirstBusinessDayOfWeek(today)) return { skipped: true };
   const rows = await loadDeviceRows(today);
   const over = rows.filter((r) => r.status === "over");
   const unknown = rows.filter((r) => r.status === "unknown").length;

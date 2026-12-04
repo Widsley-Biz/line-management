@@ -64,7 +64,7 @@ export default async function DeviceReplacementPage({
         <h1 className="text-2xl font-bold text-gray-900">端末入替対象</h1>
         <p className="text-sm text-gray-500 mt-1">
           貸出から{REPLACEMENT_YEARS}年を超えた端末は新機種への入替対象です。貸出日は回線マスタの契約開始日を優先し、無ければSB法人コンシェルの「部署名(1)」欄の日付を使っています（{today}時点）。
-          新たに対象になった端末は毎朝まとめてSlack（#comdesk_lead_cs）と「お知らせ」に通知します。
+          新たに対象になった端末は毎週月曜（祝日なら翌営業日）にまとめてSlack（#comdesk_lead_cs）と「お知らせ」に通知します。
         </p>
       </div>
 

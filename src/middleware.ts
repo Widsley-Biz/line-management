@@ -59,9 +59,27 @@ const authMiddleware = auth((req) => {
   return NextResponse.next();
 });
 
+/**
+ * 画面は正式ドメイン（CANONICAL_HOST、例 linehub.widsley.site）に寄せる。
+ * ログイン（NEXTAUTH_URL）は1つのURLにしか結べないため、旧URL（*.run.app）で開かれた画面は正式ドメインへ転送する。
+ * API は転送しない（Cloud Scheduler・concierge-bot が旧URLを叩いているため）。
+ */
+function canonicalRedirect(req: NextRequest): NextResponse | null {
+  const canonical = process.env.CANONICAL_HOST;
+  if (!canonical) return null;
+  const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "").split(",")[0].trim();
+  if (!host || host === canonical || !host.endsWith(".run.app")) return null;
+  const { pathname, search } = req.nextUrl;
+  if (pathname.startsWith("/api/")) return null;
+  return NextResponse.redirect(`https://${canonical}${pathname}${search}`, 308);
+}
+
 export default async function middleware(req: NextRequest, ctx: unknown) {
   const blocked = geoBlock(req);
   if (blocked) return blocked;
+
+  const moved = canonicalRedirect(req);
+  if (moved) return moved;
 
   const { pathname } = req.nextUrl;
   // API と mock-concierge はこれまでどおりログイン判定をここでしない（各ルートで判定）。

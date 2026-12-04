@@ -720,3 +720,13 @@ export const notifications = sqliteTable(
   },
   (t) => [index("idx_notifications_created").on(t.createdAt)]
 );
+
+// ============================================================
+// 端末入替アラートの通知済み記録
+// 同じ端末を毎日通知しないためのもの。貸出日が変わった（＝入替後に再度2年を超えた）ら再通知する。
+// ============================================================
+export const deviceReplacementAlerts = sqliteTable("device_replacement_alerts", {
+  phoneKey: text("phone_key").primaryKey(),
+  lendingDate: text("lending_date").notNull(),
+  alertedAt: text("alerted_at").notNull(),
+});

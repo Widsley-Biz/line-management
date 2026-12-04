@@ -6,6 +6,7 @@ import { createRun, finishRun } from "@/lib/concierge/runs";
 import { triggerConciergeJob } from "@/lib/concierge/job";
 import { requireRole } from "@/lib/api-auth";
 import { logActivity } from "@/lib/audit";
+import { runDeviceReplacementCheck } from "@/lib/mobile/device-replacement";
 
 /**
  * POST /api/concierge/sync — コンシェルからの日次取得を起動する。
@@ -29,7 +30,16 @@ export async function POST(req: NextRequest) {
 
   let userId: string | null = null;
 
-  if (!fromScheduler) {
+  if (fromScheduler) {
+    // 毎朝の起動に相乗りして、貸出から2年を超えた端末をまとめて通知する。
+    // 同期の成否とは独立させ、ここが失敗しても同期は続ける。
+    try {
+      const r = await runDeviceReplacementCheck();
+      console.log(`[device-replacement] 新規${r.newlyOver}台 / 入替対象${r.totalOver}台 / 判定不能${r.unknown}台`);
+    } catch (e) {
+      console.error("[device-replacement] check failed:", e);
+    }
+  } else {
     const guard = await requireRole(["admin", "leader"]);
     if (!guard.ok) return guard.response;
     userId = guard.session.user.id;

@@ -1,3 +1,4 @@
+import { nameMatchCondition, parseNameMatch } from "@/lib/concierge/name-match-filter";
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { and, eq, inArray, like, or } from "drizzle-orm";
@@ -260,8 +261,10 @@ export async function GET(req: NextRequest) {
     const type = sp.get("type") || "";
     const q = (sp.get("q") || "").trim();
     const company = (sp.get("company") || "").trim();
+    const match = parseNameMatch(sp.get("match"));
 
     const conditions = [eq(conciergeDiffs.status, status as "pending")];
+    if (match) conditions.push(nameMatchCondition(match));
     // 画面側と同じく会社名は完全一致（部分一致だと別会社を巻き込む）
     if (company) conditions.push(eq(conciergeDiffs.baseConciergeValue, company));
     if (type) conditions.push(eq(conciergeDiffs.diffType, type as "line_added"));

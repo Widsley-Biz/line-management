@@ -5,6 +5,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
 import { Network, Smartphone, ArrowRight, Clock } from "lucide-react";
+import type { LineOverview } from "@/lib/mobile/line-overview";
+import { MobileOverviewPanel } from "./mobile-overview";
 
 interface IpNumberStat {
   tenantId: string;
@@ -26,6 +28,8 @@ interface Props {
   ipNumbers: IpNumberStat[];
   mobileStat: { totalLines: number; sfPending: number };
   mobileLines: MobileLine[];
+  mobileOverview: LineOverview;
+  initialTab: "ip" | "mobile";
 }
 
 export function DashboardTabs({
@@ -34,8 +38,18 @@ export function DashboardTabs({
   ipNumbers,
   mobileStat,
   mobileLines,
+  mobileOverview,
+  initialTab,
 }: Props) {
-  const [tab, setTab] = useState<"ip" | "mobile">("ip");
+  const [tab, setTabState] = useState<"ip" | "mobile">(initialTab);
+  // URLにも残して、リロード・共有で同じタブが開くようにする
+  function setTab(next: "ip" | "mobile") {
+    setTabState(next);
+    const url = new URL(window.location.href);
+    if (next === "mobile") url.searchParams.set("tab", "mobile");
+    else url.searchParams.delete("tab");
+    window.history.replaceState(null, "", url);
+  }
 
   return (
     <div>
@@ -148,6 +162,8 @@ export function DashboardTabs({
       )}
 
       {/* 携帯回線タブ */}
+      {tab === "mobile" && <MobileOverviewPanel overview={mobileOverview} />}
+
       {tab === "mobile" && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <Card>

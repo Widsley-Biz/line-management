@@ -97,7 +97,7 @@ export function ConciergeClient({
   total: number;
   page: number;
   pageSize: number;
-  filters: { status: string; type: string; q: string; company: string };
+  filters: { status: string; type: string; q: string; company: string; match: string };
   typeCounts: Record<string, number>;
   statusCounts: Record<string, number>;
   companyCounts: { name: string; n: number }[];
@@ -164,7 +164,7 @@ export function ConciergeClient({
   const needsTenant = hasLineAdded && !effectiveTenantId;
 
   function navigate(
-    next: Partial<{ page: number; status: string; type: string; q: string; company: string }>
+    next: Partial<{ page: number; status: string; type: string; q: string; company: string; match: string }>
   ) {
     const params = new URLSearchParams();
     const merged = { page, ...filters, ...next };
@@ -173,6 +173,7 @@ export function ConciergeClient({
     if (merged.type) params.set("type", merged.type);
     if (merged.q) params.set("q", merged.q);
     if (merged.company) params.set("company", merged.company);
+    if (merged.match) params.set("match", merged.match);
     setChecked({});
     setExtraIds(null);
     router.push(`/mobile/concierge${params.toString() ? `?${params}` : ""}`);
@@ -186,6 +187,7 @@ export function ConciergeClient({
       if (filters.type) params.set("type", filters.type);
       if (filters.q) params.set("q", filters.q);
       if (filters.company) params.set("company", filters.company);
+      if (filters.match) params.set("match", filters.match);
       const res = await fetch(`/api/concierge/diffs?${params}`);
       const json = await readJson<{ ids: string[]; capped: boolean; max: number }>(res);
       if (!json.ok) {
@@ -301,7 +303,7 @@ export function ConciergeClient({
       {/* 種別ごとの未承認件数 */}
       <div className="flex flex-wrap gap-2">
         <button
-          onClick={() => navigate({ type: "", q: "", company: "", page: 1 })}
+          onClick={() => navigate({ type: "", q: "", company: "", match: "", page: 1 })}
           className={`px-3 py-1.5 rounded-md border text-sm ${
             !filters.type ? "bg-gray-900 text-white border-gray-900" : "bg-white hover:bg-gray-50"
           }`}
@@ -311,7 +313,7 @@ export function ConciergeClient({
         {TYPE_ORDER.filter((t) => typeCounts[t]).map((t) => (
           <button
             key={t}
-            onClick={() => navigate({ type: t, company: "", page: 1 })}
+            onClick={() => navigate({ type: t, company: "", match: "", page: 1 })}
             title={DIFF_TYPE_HINTS[t]}
             className={`px-3 py-1.5 rounded-md border text-sm ${
               filters.type === t
@@ -323,6 +325,22 @@ export function ConciergeClient({
           </button>
         ))}
       </div>
+
+      {filters.match && (
+        <div className="flex items-center justify-between gap-3 text-sm bg-amber-50 border border-amber-200 rounded-md p-3 text-amber-800">
+          <span>
+            {filters.match === "blank"
+              ? "SBの氏名欄が空欄の回線だけを表示しています。提供先を確認して取引先を割り当ててください。"
+              : "SBの氏名欄が取引先名と一致しない回線（表記ゆれ）だけを、氏名欄の順に表示しています。会社名で絞って、正しい取引先をまとめて割り当ててください。"}
+          </span>
+          <button
+            onClick={() => navigate({ match: "", company: "", page: 1 })}
+            className="shrink-0 px-2 py-1 rounded border border-amber-300 bg-white text-xs hover:bg-amber-100"
+          >
+            絞り込みを解除
+          </button>
+        </div>
+      )}
 
       {filters.type && DIFF_TYPE_HINTS[filters.type] && (
         <div className="text-sm text-gray-600 bg-gray-50 border rounded-md p-3">

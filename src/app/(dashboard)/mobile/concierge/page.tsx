@@ -10,6 +10,7 @@ import {
 } from "@/lib/db/schema";
 import { and, count, desc, eq, inArray, like, or, sql } from "drizzle-orm";
 import { ConciergeClient } from "./concierge-client";
+import { nameMatchCondition, parseNameMatch } from "@/lib/concierge/name-match-filter";
 
 const PAGE_SIZE = 50;
 
@@ -20,6 +21,8 @@ type SearchParams = {
   q?: string;
   /** SBの氏名欄の「完全一致」絞り込み。会社名チップから使う */
   company?: string;
+  /** 氏名欄の状態（表記ゆれ・空欄）。ダッシュボードから使う */
+  match?: string;
 };
 
 export default async function ConciergePage({
@@ -36,6 +39,7 @@ export default async function ConciergePage({
   const type = sp.type || "";
   const q = (sp.q || "").trim();
   const company = (sp.company || "").trim();
+  const match = parseNameMatch(sp.match);
 
   const conditions = [eq(conciergeDiffs.status, status as "pending")];
   if (type) conditions.push(eq(conciergeDiffs.diffType, type as "line_added"));
@@ -58,6 +62,7 @@ export default async function ConciergePage({
   if (company) {
     conditions.push(eq(conciergeDiffs.baseConciergeValue, company));
   }
+  if (match) conditions.push(nameMatchCondition(match));
   const where = and(...conditions);
 
   const [rows, totalRow, typeCounts, statusCounts, allTenants, lastRun, mirrorStat] =
@@ -83,7 +88,12 @@ export default async function ConciergePage({
         })
         .from(conciergeDiffs)
         .where(where)
-        .orderBy(conciergeDiffs.diffType, conciergeDiffs.phoneNumber)
+        // 表記ゆれ・空欄で絞ったときは氏名欄（会社名）順に並べ、同じ会社をまとめて割り当てやすくする
+        .orderBy(
+          ...(match
+            ? [conciergeDiffs.baseConciergeValue, conciergeDiffs.phoneNumber]
+            : [conciergeDiffs.diffType, conciergeDiffs.phoneNumber])
+        )
         .limit(PAGE_SIZE)
         .offset((page - 1) * PAGE_SIZE),
       db.select({ n: count() }).from(conciergeDiffs).where(where),
@@ -124,12 +134,13 @@ export default async function ConciergePage({
           .where(
             and(
               eq(conciergeDiffs.status, "pending"),
-              eq(conciergeDiffs.diffType, "line_added")
+              eq(conciergeDiffs.diffType, "line_added"),
+              ...(match ? [nameMatchCondition(match)] : [])
             )
           )
           .groupBy(conciergeDiffs.baseConciergeValue)
           .orderBy(desc(count()))
-          .limit(30)
+          .limit(match ? 200 : 30)
       : [];
 
   // 「新規開通」は氏名欄に提供先の会社名が入っているので、
@@ -198,7 +209,7 @@ export default async function ConciergePage({
       total={totalRow[0]?.n ?? 0}
       page={page}
       pageSize={PAGE_SIZE}
-      filters={{ status, type, q, company }}
+      filters={{ status, type, q, company, match }}
       typeCounts={Object.fromEntries(typeCounts.map((t) => [t.diffType, t.n]))}
       statusCounts={Object.fromEntries(statusCounts.map((s) => [s.status, s.n]))}
       companyCounts={companyCounts

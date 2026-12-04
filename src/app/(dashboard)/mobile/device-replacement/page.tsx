@@ -63,8 +63,8 @@ export default async function DeviceReplacementPage({
       <div>
         <h1 className="text-2xl font-bold text-gray-900">端末入替対象</h1>
         <p className="text-sm text-gray-500 mt-1">
-          貸出から{REPLACEMENT_YEARS}年を超えた端末は新機種への入替対象です。貸出日はSB法人コンシェルの「部署名(1)」欄の日付を使っています（{today}時点）。
-          新たに対象になった端末は毎朝まとめて「お知らせ」に通知します。
+          貸出から{REPLACEMENT_YEARS}年を超えた端末は新機種への入替対象です。貸出日は回線マスタの契約開始日を優先し、無ければSB法人コンシェルの「部署名(1)」欄の日付を使っています（{today}時点）。
+          新たに対象になった端末は毎朝まとめてSlack（#comdesk_lead_cs）と「お知らせ」に通知します。
         </p>
       </div>
 
@@ -122,7 +122,12 @@ export default async function DeviceReplacementPage({
                 <tr key={r.phoneKey} className="border-b hover:bg-gray-50">
                   <td className="p-2">{r.contactName || <span className="text-gray-400">（氏名なし）</span>}</td>
                   <td className="p-2 font-mono text-xs">{r.phoneNumber}</td>
-                  <td className="p-2">{r.lendingDate ?? <span className="text-gray-400">—</span>}</td>
+                  <td className="p-2">
+                    {r.lendingDate ?? <span className="text-gray-400">—</span>}
+                    {r.lendingDate && (
+                      <div className="text-[10px] text-gray-400">{r.lendingSource === "master" ? "回線マスタ" : "部署名(1)"}</div>
+                    )}
+                  </td>
                   <td className={`p-2 ${r.status === "over" ? "font-semibold text-red-700" : r.status === "soon" ? "text-amber-700" : ""}`}>
                     {formatElapsed(r.elapsedMonths)}
                   </td>

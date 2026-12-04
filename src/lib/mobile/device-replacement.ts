@@ -1,7 +1,7 @@
 import "server-only";
 import { isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { conciergeLines, deviceReplacementAlerts } from "@/lib/db/schema";
+import { conciergeLines, deviceReplacementAlerts, mobileLines } from "@/lib/db/schema";
 import { notify } from "@/lib/notify";
 import { runInTransaction } from "@/lib/db/tx";
 import { judgeDeviceAge, REPLACEMENT_YEARS, todayJst, type DeviceAge } from "./device-age";
@@ -11,6 +11,8 @@ export type DeviceRow = DeviceAge & {
   phoneNumber: string;
   contactName: string | null;
   rawLending: string | null;
+  /** 貸出日の出どころ */
+  lendingSource: "master" | "concierge";
   imei: string | null;
   modelName: string | null;
 };
@@ -29,7 +31,17 @@ export async function loadDeviceRows(today: string = todayJst()): Promise<Device
     .from(conciergeLines)
     .where(isNull(conciergeLines.disappearedAt));
 
+  // 回線マスタに契約開始日が入っていればそちらを優先する
+  const masterStart = new Map<string, string>();
+  for (const m of await db
+    .select({ phoneKey: mobileLines.phoneKey, contractStart: mobileLines.contractStart })
+    .from(mobileLines)) {
+    if (m.phoneKey && m.contractStart?.trim()) masterStart.set(m.phoneKey, m.contractStart.trim());
+  }
+
   return lines.map((l) => {
+    const master = masterStart.get(l.phoneKey);
+    const useMaster = !!master && judgeDeviceAge(master, today).lendingDate !== null;
     let modelName: string | null = null;
     if (l.rawJson) {
       try {
@@ -41,11 +53,12 @@ export async function loadDeviceRows(today: string = todayJst()): Promise<Device
       }
     }
     return {
-      ...judgeDeviceAge(l.deptName, today),
+      ...judgeDeviceAge(useMaster ? master : l.deptName, today),
       phoneKey: l.phoneKey,
       phoneNumber: l.phoneNumber,
       contactName: l.contactName,
       rawLending: l.deptName,
+      lendingSource: useMaster ? ("master" as const) : ("concierge" as const),
       imei: l.imei,
       modelName,
     };
@@ -81,16 +94,24 @@ export async function runDeviceReplacementCheck(): Promise<{ newlyOver: number; 
       .map(([name, n]) => `・${name}：${n}台`);
     const rest = byCompany.size - top.length;
 
-    await notify({
+    const slackStatus = await notify({
       level: "warn",
       category: "device_replacement",
       title: `貸出から${REPLACEMENT_YEARS}年を超えた端末が新たに${fresh.length}台あります（入替対象 計${over.length}台）`,
       body: [...top, ...(rest > 0 ? [`ほか${rest}社`] : [])].join("\n"),
       linkUrl: "/mobile/device-replacement",
       refTable: "device_replacement_alerts",
+      // #comdesk_lead_cs 用。未設定なら Slack には送らない（既定の通知先には流さない）
+      slack: true,
+      slackWebhookUrl: process.env.SLACK_DEVICE_ALERT_WEBHOOK_URL ?? "",
     });
 
-    // 通知を先に出してから記録する。記録だけ残って通知が出ない（＝永久に通知されない）状態を作らないため。
+    // Slack に届いたものだけ通知済みにする。未設定・失敗のあいだは毎朝お知らせを出し続け、
+    // Webhook が設定された朝に初めて Slack へ届いた時点で記録する（初回分を取りこぼさない）。
+    if (slackStatus !== "sent") {
+      return { newlyOver: fresh.length, totalOver: over.length, unknown };
+    }
+
     // 記録に失敗した場合は翌朝もう一度同じ通知が出る（重複のほうが取りこぼしより安全）。
     const nowIso = new Date().toISOString();
     // GCSマウントのSQLiteなので、千件超を1回のコミットにまとめる

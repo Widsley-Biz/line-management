@@ -1,8 +1,9 @@
 /**
  * 端末の貸出日と入替判定。
  *
- * 貸出日は SB法人コンシェルの「部署名(1)」欄（concierge_lines.dept_name）に運用で手入力されている。
- * 表記は "2020/08/05" "25/03/31" "2024/12/3" などが混在するため、年月日がそろうものだけを日付とみなす。
+ * 貸出日は、回線マスタの契約開始日（mobile_lines.contract_start）があればそれを優先し、
+ * 無ければ SB法人コンシェルの「部署名(1)」欄（concierge_lines.dept_name）の日付を使う。
+ * 部署名(1)の表記は "2020/08/05" "25/03/31" "2024/12/3" などが混在するため、年月日がそろうものだけを日付とみなす。
  * 年の無い "10/11"・空欄・誤記（"2602/24" など）は「判定不能」として画面に残す（黙って落とさない）。
  */
 
@@ -18,7 +19,7 @@ function normalize(raw: string): string {
   return raw
     .trim()
     .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
-    .replace(/[／]/g, "/");
+    .replace(/[／\-－]/g, "/");
 }
 
 function ymd(y: number, m: number, d: number): string {

@@ -9,8 +9,12 @@ import "server-only";
  *
  * SLACK_WEBHOOK_URL が未設定なら何もしない（ローカル開発でノイズを出さない）。
  */
-export async function postSlack(text: string): Promise<"sent" | "failed" | "skipped"> {
-  const url = process.env.SLACK_WEBHOOK_URL;
+export async function postSlack(
+  text: string,
+  /** 既定（SLACK_WEBHOOK_URL）以外のチャンネルへ送るときに指定 */
+  webhookUrl?: string
+): Promise<"sent" | "failed" | "skipped"> {
+  const url = webhookUrl ?? process.env.SLACK_WEBHOOK_URL;
   if (!url) return "skipped";
 
   try {

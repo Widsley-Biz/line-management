@@ -11,6 +11,7 @@ test("年月日がそろう表記は貸出日として読む", () => {
   assert.equal(parseLendingDate("2024/12/3", TODAY), "2024-12-03");
   assert.equal(parseLendingDate("25/3/26", TODAY), "2025-03-26");
   assert.equal(parseLendingDate(" ２０２４／１１／２９ ", TODAY), "2024-11-29");
+  assert.equal(parseLendingDate("2024-01-01", TODAY), "2024-01-01"); // 回線マスタの契約開始日
 });
 
 test("年が無い・誤記・未来日・実在しない日は読まない", () => {

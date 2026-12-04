@@ -37,7 +37,10 @@ export async function notify(params: {
       const lines = [`${icon} *${params.title}*`];
       if (params.body) lines.push(params.body);
       if (params.linkUrl) {
-        const base = process.env.APP_BASE_URL ?? "";
+        // 人が開くリンクは正式ドメイン（linehub）で出す。APP_BASE_URL は concierge-bot のコールバック用に旧URLのまま
+        const base = process.env.CANONICAL_HOST
+          ? `https://${process.env.CANONICAL_HOST}`
+          : (process.env.APP_BASE_URL ?? "");
         lines.push(base ? `${base}${params.linkUrl}` : params.linkUrl);
       }
       slackStatus = await postSlack(lines.join("\n"), params.slackWebhookUrl);

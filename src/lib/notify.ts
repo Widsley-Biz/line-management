@@ -24,7 +24,9 @@ export async function notify(params: {
   refId?: string;
   /** 既定では info 以外をSlackに流す */
   slack?: boolean;
-}): Promise<void> {
+  /** 既定（SLACK_WEBHOOK_URL）以外のチャンネルへ送るときに指定 */
+  slackWebhookUrl?: string;
+}): Promise<"sent" | "failed" | "skipped"> {
   const level = params.level ?? "info";
   const toSlack = params.slack ?? level !== "info";
 
@@ -38,7 +40,7 @@ export async function notify(params: {
         const base = process.env.APP_BASE_URL ?? "";
         lines.push(base ? `${base}${params.linkUrl}` : params.linkUrl);
       }
-      slackStatus = await postSlack(lines.join("\n"));
+      slackStatus = await postSlack(lines.join("\n"), params.slackWebhookUrl);
     }
 
     await db.insert(notifications).values({
@@ -56,7 +58,9 @@ export async function notify(params: {
         .toISOString()
         .replace("Z", "+09:00"),
     });
+    return slackStatus;
   } catch (e) {
     console.error("notify error:", e);
+    return "failed";
   }
 }

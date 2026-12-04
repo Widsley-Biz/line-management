@@ -7,6 +7,7 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { canManageBilling } from "@/lib/roles";
 import {
+  CalendarClock,
   LayoutDashboard,
   Network,
   Users,
@@ -51,6 +52,7 @@ const mobileItems = [
   { href: "/mobile/sf-pending",     label: "SF未送信一覧",   icon: AlertCircle, leaderOnly: true },
   { href: "/mobile/unmatched",      label: "未照合一覧",     icon: FileWarning, leaderOnly: true },
   { href: "/mobile/devices",        label: "契約端末一覧",   icon: Smartphone },
+  { href: "/mobile/device-replacement", label: "端末入替対象", icon: CalendarClock },
   { href: "/mobile/concierge",      label: "コンシェル同期", icon: RefreshCw, leaderOnly: true },
   { href: "/mobile/billing-items",  label: "課金項目マスタ", icon: Settings, leaderOnly: true },
 ];

@@ -70,20 +70,6 @@ export async function runDeviceReplacementCheck(): Promise<{ newlyOver: number; 
   const fresh = over.filter((r) => alerted.get(r.phoneKey) !== r.lendingDate);
 
   if (fresh.length > 0) {
-    const nowIso = new Date().toISOString();
-    // GCSマウントのSQLiteなので、千件超を1回のコミットにまとめる
-    await runInTransaction(async () => {
-      for (const r of fresh) {
-        await db
-          .insert(deviceReplacementAlerts)
-          .values({ phoneKey: r.phoneKey, lendingDate: r.lendingDate!, alertedAt: nowIso })
-          .onConflictDoUpdate({
-            target: deviceReplacementAlerts.phoneKey,
-            set: { lendingDate: r.lendingDate!, alertedAt: nowIso },
-          });
-      }
-    });
-
     const byCompany = new Map<string, number>();
     for (const r of fresh) {
       const k = r.contactName?.trim() || "（氏名なし）";
@@ -102,6 +88,22 @@ export async function runDeviceReplacementCheck(): Promise<{ newlyOver: number; 
       body: [...top, ...(rest > 0 ? [`ほか${rest}社`] : [])].join("\n"),
       linkUrl: "/mobile/device-replacement",
       refTable: "device_replacement_alerts",
+    });
+
+    // 通知を先に出してから記録する。記録だけ残って通知が出ない（＝永久に通知されない）状態を作らないため。
+    // 記録に失敗した場合は翌朝もう一度同じ通知が出る（重複のほうが取りこぼしより安全）。
+    const nowIso = new Date().toISOString();
+    // GCSマウントのSQLiteなので、千件超を1回のコミットにまとめる
+    await runInTransaction(async () => {
+      for (const r of fresh) {
+        await db
+          .insert(deviceReplacementAlerts)
+          .values({ phoneKey: r.phoneKey, lendingDate: r.lendingDate!, alertedAt: nowIso })
+          .onConflictDoUpdate({
+            target: deviceReplacementAlerts.phoneKey,
+            set: { lendingDate: r.lendingDate!, alertedAt: nowIso },
+          });
+      }
     });
   }
 

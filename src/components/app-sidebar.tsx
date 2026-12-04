@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { canManageBilling } from "@/lib/roles";
 import {
   CalendarClock,
+  List,
   LayoutDashboard,
   Network,
   Users,
@@ -51,6 +52,7 @@ const mobileItems = [
   { href: "/mobile/billing",        label: "請求管理",       icon: CreditCard },
   { href: "/mobile/sf-pending",     label: "SF未送信一覧",   icon: AlertCircle, leaderOnly: true },
   { href: "/mobile/unmatched",      label: "未照合一覧",     icon: FileWarning, leaderOnly: true },
+  { href: "/mobile/lines",          label: "SB回線一覧",     icon: List },
   { href: "/mobile/devices",        label: "契約端末一覧",   icon: Smartphone },
   { href: "/mobile/device-replacement", label: "端末入替対象", icon: CalendarClock },
   { href: "/mobile/concierge",      label: "コンシェル同期", icon: RefreshCw, leaderOnly: true },

@@ -19,6 +19,7 @@ import { runStatusLabel } from "@/lib/concierge/labels";
 import { auth } from "@/lib/auth";
 import { canManageBilling, canViewDashboard, landingPathFor } from "@/lib/roles";
 import { redirect } from "next/navigation";
+import { loadLineRows, summarize } from "@/lib/mobile/line-overview";
 
 function currentYearMonth() {
   const now = new Date();
@@ -51,7 +52,12 @@ function actionTypeLabel(type: string) {
   return map[type] ?? type;
 }
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const { tab } = await searchParams;
   const session = await auth();
   // member / viewer には SF反映まわりの情報しかないので見せない
   if (!canViewDashboard(session?.user?.role)) {
@@ -171,6 +177,9 @@ export default async function DashboardPage() {
     lastSync === null || hoursSinceSync === null || hoursSinceSync > 36 ||
     lastSync.status === "failed" || lastSync.status === "timeout";
 
+  // 携帯回線の全体像（SB上の全回線を、提供状況・貸出からの経過で数える）
+  const mobileOverview = summarize(await loadLineRows());
+
   return (
     <div className="space-y-8">
       <div>
@@ -261,6 +270,8 @@ export default async function DashboardPage() {
         ipNumbers={ipNumbersPerTenant}
         mobileStat={{ totalLines: totalMobileLines, sfPending: mobileSfPending }}
         mobileLines={mobileLinesPerTenant}
+        mobileOverview={mobileOverview}
+        initialTab={tab === "mobile" ? "mobile" : "ip"}
       />
 
       {/* 更新履歴 */}
